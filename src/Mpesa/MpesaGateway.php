@@ -509,6 +509,64 @@ class MpesaGateway implements GatewayInterface
     }
 
     /**
+     * Query the status of a B2C (Business-to-Customer) payment using the
+     * ConversationID and OriginatorConversationID returned when the B2C
+     * request was initiated.
+     *
+     * This is used when the M-Pesa callback never arrived and there is no
+     * provider transaction ID (receipt) yet. Safaricom's Transaction Status
+     * Query endpoint accepts ConversationID + OriginatorConversationID as an
+     * alternative to TransactionID.
+     *
+     * @param string $conversationId          ConversationID from B2C response
+     * @param string $originatorConversationId OriginatorConversationID from B2C response
+     * @param string|null $resultUrl          HTTPS result URL
+     * @param string|null $queueTimeOutUrl    HTTPS timeout URL
+     * @param string $remarks                 Remarks for the query
+     * @param string $occasion                Optional occasion
+     * @return array Status response (includes ResultCode, ResultDesc, TransactionID if completed)
+     * @throws MpesaException if certificate path is missing/invalid
+     */
+    public function queryB2CStatus(
+        string $conversationId,
+        string $originatorConversationId,
+        ?string $resultUrl = null,
+        ?string $queueTimeOutUrl = null,
+        string $remarks = 'B2C transaction status query',
+        string $occasion = ''
+    ): array {
+        $conversationId = trim($conversationId);
+        $originatorConversationId = trim($originatorConversationId);
+
+        if ($conversationId === '') {
+            throw new \InvalidArgumentException('ConversationID is required.');
+        }
+        if ($originatorConversationId === '') {
+            throw new \InvalidArgumentException('OriginatorConversationID is required.');
+        }
+
+        $resultUrl = $this->resolveCallbackUrl($resultUrl, 'transaction_status_result_url');
+        $queueTimeOutUrl = $this->resolveCallbackUrl($queueTimeOutUrl, 'transaction_status_timeout_url');
+        $securityCredential = $this->getSecurityCredential();
+
+        $payload = [
+            'Initiator'                   => $this->config->getInitiator(),
+            'SecurityCredential'          => $securityCredential,
+            'CommandID'                   => 'TransactionStatusQuery',
+            'PartyA'                      => $this->config->getShortcode(),
+            'IdentifierType'              => '4',
+            'Remarks'                     => $remarks,
+            'QueueTimeOutURL'             => $queueTimeOutUrl,
+            'ResultURL'                   => $resultUrl,
+            'Occasion'                    => $occasion,
+            'ConversationID'              => $conversationId,
+            'OriginatorConversationID'    => $originatorConversationId,
+        ];
+
+        return $this->request('POST', '/mpesa/transactionstatus/v1/query', $payload);
+    }
+
+    /**
      * Query the status of an M-Pesa transaction by its receipt ID.
      */
     public function queryTransactionStatus(
