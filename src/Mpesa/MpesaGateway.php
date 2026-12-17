@@ -520,6 +520,7 @@ class MpesaGateway implements GatewayInterface
      *
      * @param string $conversationId          ConversationID from B2C response
      * @param string $originatorConversationId OriginatorConversationID from B2C response
+     * @param string|null $transactionId      M-Pesa transaction ID (receipt), if known
      * @param string|null $resultUrl          HTTPS result URL
      * @param string|null $queueTimeOutUrl    HTTPS timeout URL
      * @param string $remarks                 Remarks for the query
@@ -530,6 +531,7 @@ class MpesaGateway implements GatewayInterface
     public function queryB2CStatus(
         string $conversationId,
         string $originatorConversationId,
+        ?string $transactionId = null,
         ?string $resultUrl = null,
         ?string $queueTimeOutUrl = null,
         string $remarks = 'B2C transaction status query',
@@ -551,6 +553,7 @@ class MpesaGateway implements GatewayInterface
             'Initiator'                   => $this->config->getInitiator(),
             'SecurityCredential'          => $securityCredential,
             'CommandID'                   => 'TransactionStatusQuery',
+            'TransactionID'               => $transactionId ?? '',
             'PartyA'                      => $this->config->getShortcode(),
             'IdentifierType'              => '4',
             'Remarks'                     => $remarks,
