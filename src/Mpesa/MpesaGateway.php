@@ -3,6 +3,7 @@
 namespace Xfix\XfixPay\Mpesa;
 
 use GuzzleHttp\Client;
+use Illuminate\Support\Facades\Log;
 use Xfix\XfixPay\GatewayInterface;
 use Xfix\XfixPay\Exception\MpesaException;
 
@@ -81,30 +82,71 @@ class MpesaGateway implements GatewayInterface
     public function request(string $method, string $endpoint, array $data = []): array
     {
         $token = $this->auth->getAccessToken();
+
+        $safePayload = $data;
+
+        foreach (['SecurityCredential', 'Password'] as $key) {
+            if (isset($safePayload[$key])) {
+                $safePayload[$key] = '[REDACTED]';
+            }
+        }
+
+        Log::debug('MpesaGateway API request', [
+            'method' => $method,
+            'endpoint' => $endpoint,
+            'payload' => $safePayload,
+        ]);
+
         try {
             $response = $this->httpClient->request($method, $endpoint, [
                 'headers' => [
                     'Authorization' => 'Bearer ' . $token,
-                    'Content-Type'  => 'application/json',
+                    'Content-Type' => 'application/json',
                 ],
                 'json' => $data,
+                'http_errors' => false,
             ]);
 
             $body = $response->getBody()->getContents();
+            $statusCode = $response->getStatusCode();
             $decoded = json_decode($body, true);
 
+            Log::debug('MpesaGateway API response', [
+                'method' => $method,
+                'endpoint' => $endpoint,
+                'status_code' => $statusCode,
+                'response' => $decoded ?? $body,
+            ]);
+
             if (json_last_error() !== JSON_ERROR_NONE || !is_array($decoded)) {
-                throw new MpesaException('Safaricom returned an invalid JSON response.');
+                throw new MpesaException(
+                    'Safaricom returned an invalid JSON response.'
+                );
+            }
+
+            if ($statusCode >= 400) {
+                throw new MpesaException(
+                    sprintf(
+                        'Safaricom API error (%s): %s',
+                        $decoded['errorCode'] ?? $statusCode,
+                        $decoded['errorMessage'] ?? $decoded['message'] ?? 'Unknown error'
+                    ),
+                    $statusCode
+                );
             }
 
             return $decoded;
         } catch (MpesaException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new MpesaException($e->getMessage(), $e->getCode(), $e);
+            throw new MpesaException(
+                $e->getMessage(),
+                (int) $e->getCode(),
+                $e
+            );
         }
     }
-    
+        
     /**
      * Initiate an STK Push payment request.
      *
@@ -559,7 +601,7 @@ class MpesaGateway implements GatewayInterface
             'Remarks'                     => $remarks,
             'Occasion'                    => $occasion,
             'ConversationID'              => $conversationId,
-            'OriginatorConversationID'    => $originatorConversationId,
+            'OriginalConversationID'    => $originatorConversationId,
         ];
 
         // Callback URLs are optional for status queries—Safaricom returns the
