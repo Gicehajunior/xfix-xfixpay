@@ -545,8 +545,6 @@ class MpesaGateway implements GatewayInterface
             throw new \InvalidArgumentException('OriginatorConversationID is required.');
         }
 
-        $resultUrl = $this->resolveCallbackUrl($resultUrl, 'transaction_status_result_url');
-        $queueTimeOutUrl = $this->resolveCallbackUrl($queueTimeOutUrl, 'transaction_status_timeout_url');
         $securityCredential = $this->getSecurityCredential();
 
         $payload = [
@@ -556,12 +554,19 @@ class MpesaGateway implements GatewayInterface
             'PartyA'                      => $this->config->getShortcode(),
             'IdentifierType'              => '4',
             'Remarks'                     => $remarks,
-            'QueueTimeOutURL'             => $queueTimeOutUrl,
-            'ResultURL'                   => $resultUrl,
             'Occasion'                    => $occasion,
             'ConversationID'              => $conversationId,
             'OriginatorConversationID'    => $originatorConversationId,
         ];
+
+        // Callback URLs are optional for status queries—Safaricom returns the
+        // result synchronously. Only include them if configured/provided.
+        if ($resultUrl !== null) {
+            $payload['ResultURL'] = $this->validateCallbackUrl($resultUrl);
+        }
+        if ($queueTimeOutUrl !== null) {
+            $payload['QueueTimeOutURL'] = $this->validateCallbackUrl($queueTimeOutUrl);
+        }
 
         return $this->request('POST', '/mpesa/transactionstatus/v1/query', $payload);
     }
@@ -585,8 +590,6 @@ class MpesaGateway implements GatewayInterface
             throw new \InvalidArgumentException('Identifier type must be 1, 2, or 4.');
         }
 
-        $resultUrl = $this->resolveCallbackUrl($resultUrl, 'transaction_status_result_url');
-        $queueTimeOutUrl = $this->resolveCallbackUrl($queueTimeOutUrl, 'transaction_status_timeout_url');
         $securityCredential = $this->getSecurityCredential();
 
         $payload = [
@@ -596,11 +599,18 @@ class MpesaGateway implements GatewayInterface
             'TransactionID'      => $transactionId,
             'PartyA'             => $this->config->getShortcode(),
             'IdentifierType'     => (string) $identifierType,
-            'ResultURL'          => $resultUrl,
-            'QueueTimeOutURL'    => $queueTimeOutUrl,
             'Remarks'            => $remarks,
             'Occasion'           => $occasion,
         ];
+
+        // Callback URLs are optional for status queries—Safaricom returns the
+        // result synchronously. Only include them if configured/provided.
+        if ($resultUrl !== null) {
+            $payload['ResultURL'] = $this->validateCallbackUrl($resultUrl);
+        }
+        if ($queueTimeOutUrl !== null) {
+            $payload['QueueTimeOutURL'] = $this->validateCallbackUrl($queueTimeOutUrl);
+        }
 
         return $this->request('POST', '/mpesa/transactionstatus/v1/query', $payload);
     }
